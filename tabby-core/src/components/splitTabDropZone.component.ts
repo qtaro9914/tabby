@@ -33,8 +33,10 @@ export class SplitTabDropZoneComponent extends SelfPositioningComponent {
         app: AppService,
     ) {
         super(element)
+        // tabDragActive$ replays its current value on subscribe, before the inputs are bound
         this.subscribeUntilDestroyed(app.tabDragActive$, tab => {
-            this.isActive = !!tab && this.canActivateFor(tab)
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+            this.isActive = !!tab && !!this.dropZone && this.canActivateFor(tab)
             this.layout()
         })
     }
@@ -54,6 +56,10 @@ export class SplitTabDropZoneComponent extends SelfPositioningComponent {
     }
 
     layout () {
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+        if (!this.dropZone) {
+            return
+        }
         this.setDimensions(
             this.dropZone.x,
             this.dropZone.y,
