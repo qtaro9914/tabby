@@ -2,6 +2,16 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { BaseSession } from '../src/session.ts'
 import { TerminalWriteCompletion } from '../src/frontends/writeCompletion.ts'
+import { SessionMiddleware } from '../src/api/middleware.ts'
+
+/** Feeds each `|`-separated piece of one input to the frontend separately */
+class SplittingMiddleware extends SessionMiddleware {
+    feedFromSession (data: Buffer): void {
+        for (const piece of data.toString().split('|')) {
+            super.feedFromSession(Buffer.from(piece))
+        }
+    }
+}
 
 class Session extends BaseSession {
     constructor () { super({ warn () {}, debug () {}, info () {} } as any) }
@@ -18,6 +28,7 @@ class Session extends BaseSession {
 describe('producer output consumption', () => {
     it('waits for every split output from one input and grants one completion', async () => {
         const session = new Session()
+        session.middleware.push(new SplittingMiddleware())
         session.releaseInitialDataBuffer()
         const callbacks: Array<() => void> = []
         const outputs: string[] = []
@@ -26,7 +37,7 @@ describe('producer output consumption', () => {
             session.trackOutputConsumption(new Promise(resolve => callbacks.push(resolve)))
         })
         let finished = false
-        const done = session.emit('before\x1b]0;title\x07after').then(() => { finished = true })
+        const done = session.emit('before|\x1b]0;title\x07|after').then(() => { finished = true })
         assert.deepEqual(outputs, ['before', '\x1b]0;title\x07', 'after'])
         callbacks[0]()
         await Promise.resolve()

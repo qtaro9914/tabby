@@ -142,6 +142,10 @@ export class SSHSession {
 
     get isDestroyed (): boolean { return this.destroying }
 
+    get isReusable (): boolean {
+        return !this.destroying && this.open && !this.previouslyDisconnected && this.ssh instanceof russh.AuthenticatedSSHClient
+    }
+
     constructor (
         private injector: Injector,
         public profile: SSHProfile,
@@ -602,7 +606,7 @@ export class SSHSession {
         if (authenticatedClient) {
             this.ssh = authenticatedClient
         } else {
-            this.ssh.disconnect()
+            this.ssh.disconnect().catch(() => null)
             this.passwordStorage.deletePassword(this.profile, this.authUsername ?? undefined)
             // eslint-disable-next-line @typescript-eslint/no-base-to-string
             throw new Error('Authentication rejected')
@@ -1054,6 +1058,19 @@ export class SSHSession {
             await ch.close().catch(() => undefined)
             throw error
         }
+    }
+
+    /**
+     * Open a session channel and run a single command, without a PTY.
+     * Useful for clients that need to run a command without starting a shell.
+     */
+    async openExecChannel (command: string): Promise<russh.Channel> {
+        if (!(this.ssh instanceof russh.AuthenticatedSSHClient)) {
+            throw new Error('Cannot open an exec channel before auth')
+        }
+        const ch = await this.ssh.activateChannel(await this.ssh.openSessionChannel())
+        await ch.requestExec(command)
+        return ch
     }
 
     private setupSocketChannelEvents (channel: russh.Channel, socket: Socket, logPrefix: string): void {

@@ -98,7 +98,7 @@
     "prod": "cross-env TABBY_DEV=1 electron app",
     "docs": "node scripts/build-docs.mjs",
     "test:ssh-term": "node --experimental-strip-types --test tabby-ssh/test/*.test.ts",
-    "test:unit": "node --import ./scripts/test-register.mjs --test \"tabby-{terminal,electron}/test/*.test.ts\"",
+    "test:unit": "node --import ./scripts/test-register.mjs --test \"tabby-{terminal,electron}/test/*.test.ts\" \"tabby-core/test/*.test.mjs\" \"tabby-auto-sudo-password/test/*.test.{ts,mjs}\"",
     "lint": "eslint --ext ts */src */lib",
     "test:transfers": "node --experimental-transform-types --test tabby-core/test/*.test.ts",
     "test:memory": "node scripts/audit-memory-leaks.cjs",

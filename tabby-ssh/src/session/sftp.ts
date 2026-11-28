@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { Subject, Observable } from 'rxjs'
 import { posix as posixPath } from 'path'
+import * as crypto from 'crypto'
 import { Injector } from '@angular/core'
 import { FileDownload, FileUpload, Logger, LogService } from 'tabby-core'
 import * as russh from 'russh'
@@ -108,6 +109,7 @@ export class SFTPSession {
     get isClosed (): boolean { return this._isClosed }
     private closed = new Subject<void>()
     private logger: Logger
+    private uploads = new Map<string, Promise<void>>()
 
     constructor (private sftp: russh.SFTP, injector: Injector) {
         this.logger = injector.get(LogService).create('sftp')
@@ -174,8 +176,23 @@ export class SFTPSession {
     }
 
     async upload (path: string, transfer: FileUpload): Promise<void> {
+        // Uploads to the same path run one after another, so that the last one started wins
+        const key = posixPath.normalize(path)
+        const previous = this.uploads.get(key) ?? Promise.resolve()
+        const current = previous.catch(() => null).then(() => this.uploadNow(path, transfer))
+        this.uploads.set(key, current)
+        try {
+            await current
+        } finally {
+            if (this.uploads.get(key) === current) {
+                this.uploads.delete(key)
+            }
+        }
+    }
+
+    private async uploadNow (path: string, transfer: FileUpload): Promise<void> {
         this.logger.info('Uploading into', path)
-        const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+        const suffix = crypto.randomBytes(16).toString('hex')
         const tempPath = `${path}.tabby-upload-${suffix}`
         const backupPath = `${path}.tabby-backup-${suffix}`
         let handle: SFTPFileHandle|null = null

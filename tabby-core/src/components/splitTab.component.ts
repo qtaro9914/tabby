@@ -6,6 +6,7 @@ import { TabsService, NewTabParameters } from '../services/tabs.service'
 import { HotkeysService } from '../services/hotkeys.service'
 import { TabRecoveryService } from '../services/tabRecovery.service'
 import { SubscriptionContainer } from './base.component'
+import { AppService } from '../services/app.service'
 
 export type SplitOrientation = 'v' | 'h'
 export type SplitDirection = 'r' | 't' | 'b' | 'l'
@@ -220,8 +221,14 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
     /** @hidden */
     _allFocusMode = false
 
+    /** The pane whose progress this tab is currently showing */
+    private progressSource: BaseTabComponent|null = null
+
     /** @hidden */
     _spannerResizing = false
+
+    /** @hidden */
+    _tabDragActive = false
 
     /**
      * Disables display of dynamic window/tab title provided by the shell
@@ -272,11 +279,16 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
         private tabsService: TabsService,
         private tabRecovery: TabRecoveryService,
         private zone: NgZone,
+        private app: AppService,
         injector: Injector,
     ) {
         super(injector)
         this.root = new SplitContainer()
         this.setTitle('')
+
+        this.subscribeUntilDestroyed(this.app.tabDragActive$, tab => {
+            this._tabDragActive = !!tab
+        })
 
         this.focused$.subscribe(() => {
             this.getAllTabs().forEach(x => x.emitFocused())
@@ -570,6 +582,7 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
         if (this.maximizedTab === tab) {
             this.maximizedTab = null
         }
+        this.clearProgressFrom(tab)
 
         this.layout()
 
@@ -594,6 +607,7 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
         this.attachTabView(newTab)
         tab.parent = null
         newTab.parent = this
+        this.clearProgressFrom(tab)
         this.recoveryStateChangedHint.next()
         this.onAfterTabAdded(newTab)
         this.updateTitle()
@@ -878,7 +892,7 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
             // only when the focus actually changes.
             this.zone.runOutsideAngular(() => {
                 subscriptions.addEventListener(ref.rootNodes[0], 'mousemove', () => {
-                    if (this._spannerResizing || this.focusedTab === tab && tab.hasFocus) {
+                    if (this._spannerResizing || this._tabDragActive || this.focusedTab === tab && tab.hasFocus) {
                         return
                     }
                     this.zone.run(() => this.focus(tab))
@@ -900,7 +914,15 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
         )
         subscriptions.subscribe(
             tab.progress$,
-            p => this.setProgress(p),
+            // The child clears its own progress
+            p => {
+                if (p !== null) {
+                    this.progressSource = tab
+                    this.setProgress(p, null)
+                } else {
+                    this.clearProgressFrom(tab)
+                }
+            },
         )
         if (tab.title) {
             this.updateTitle()
@@ -919,6 +941,14 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
     private detachTabView (tab: BaseTabComponent): void {
         this.childSubscriptions.get(tab)?.cancelAll()
         this.childSubscriptions.delete(tab)
+    }
+
+    // A pane that closes or is moved away never reports the end of its progress
+    private clearProgressFrom (tab: BaseTabComponent) {
+        if (this.progressSource === tab) {
+            this.progressSource = null
+            this.setProgress(null)
+        }
     }
 
     private onAfterTabAdded (tab: BaseTabComponent) {
