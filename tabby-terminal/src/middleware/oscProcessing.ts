@@ -105,9 +105,16 @@ export class OSCProcessor extends SessionMiddleware {
 
         while (i < data.length) {
             if (this.state === 'ground') {
-                const escIndex = data.indexOf(ESC, i)
+                // Jump straight to the next `ESC ]`: any other ESC in ground state
+                // only returns to ground, and stepping through each one (every SGR
+                // in colored output) costs a native call per sequence
+                let escIndex = data.indexOf(OSC_PREFIX, i)
                 if (escIndex === -1) {
-                    break
+                    if (data[data.length - 1] !== ESC || data.length - 1 < i) {
+                        break
+                    }
+                    // A trailing ESC might start an OSC in the next chunk
+                    escIndex = data.length - 1
                 }
                 this.state = 'escape'
                 i = escIndex + 1
