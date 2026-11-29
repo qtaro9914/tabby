@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/explicit-module-boundary-types */
-import { Component, Input, HostBinding, ElementRef, Output, EventEmitter } from '@angular/core'
+import { Component, Input, HostBinding, ElementRef, Output, EventEmitter, OnInit } from '@angular/core'
 import { AppService } from '../services/app.service'
 import { BaseTabComponent } from './baseTab.component'
 import { SelfPositioningComponent } from './selfPositioning.component'
@@ -20,23 +20,25 @@ import { SplitDropZoneInfo, SplitTabComponent } from './splitTab.component'
     `,
     styleUrls: ['./splitTabDropZone.component.scss'],
 })
-export class SplitTabDropZoneComponent extends SelfPositioningComponent {
+export class SplitTabDropZoneComponent extends SelfPositioningComponent implements OnInit {
     @Input() dropZone: SplitDropZoneInfo
     @Input() parent: SplitTabComponent
     @Output() tabDropped = new EventEmitter<BaseTabComponent>()
     @HostBinding('class.active') isActive = false
     @HostBinding('class.highlighted') isHighlighted = false
 
-    // eslint-disable-next-line @typescript-eslint/no-useless-constructor
     constructor (
         element: ElementRef,
-        app: AppService,
+        private app: AppService,
     ) {
         super(element)
-        // tabDragActive$ replays its current value on subscribe, before the inputs are bound
-        this.subscribeUntilDestroyed(app.tabDragActive$, tab => {
-            // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-            this.isActive = !!tab && !!this.dropZone && this.canActivateFor(tab)
+    }
+
+    ngOnInit () {
+        // Subscribe once the inputs are bound: tabDragActive$ replays the current drag, so a zone
+        // that is recreated mid-drag (the split re-lays itself out) becomes active straight away
+        this.subscribeUntilDestroyed(this.app.tabDragActive$, tab => {
+            this.isActive = !!tab && this.canActivateFor(tab)
             this.layout()
         })
     }
@@ -56,10 +58,6 @@ export class SplitTabDropZoneComponent extends SelfPositioningComponent {
     }
 
     layout () {
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-        if (!this.dropZone) {
-            return
-        }
         this.setDimensions(
             this.dropZone.x,
             this.dropZone.y,
