@@ -230,6 +230,9 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
     /** @hidden */
     _tabDragActive = false
 
+    /** Set when a layout during a tab drag left `_dropZones` describing the pre-drag layout */
+    private dropZonesOutdated = false
+
     /**
      * Disables display of dynamic window/tab title provided by the shell
      */
@@ -288,6 +291,9 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
 
         this.subscribeUntilDestroyed(this.app.tabDragActive$, tab => {
             this._tabDragActive = !!tab
+            if (!tab && this.dropZonesOutdated) {
+                this.layout()
+            }
         })
 
         this.focused$.subscribe(() => {
@@ -730,7 +736,7 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
 
     /** @hidden */
     onTabDropped (tab: BaseTabComponent, zone: SplitDropZoneInfo) { // eslint-disable-line @typescript-eslint/explicit-module-boundary-types
-        if (tab === this) {
+        if (tab === this || !this.isDropZoneValid(zone)) {
             return
         }
 
@@ -752,9 +758,27 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
     layout (): void {
         this.root.normalize()
         this._spanners = []
+        const dropZones = this._dropZones
         this._dropZones = []
         this.paneGeometries.clear()
         this.layoutInternal(this.root, 0, 0, 100, 100)
+        this.dropZonesOutdated = false
+        if (this._tabDragActive) {
+            // The CDK collects drop targets and their positions when a drag starts and ignores
+            // drop lists created later, so new zones could never receive this drag. Keep the
+            // zones the drag started with and rebuild them once it ends.
+            this._dropZones = dropZones
+            this.dropZonesOutdated = true
+        }
+    }
+
+    /** A zone kept from before a mid-drag layout may point at a pane that has since gone */
+    private isDropZoneValid (zone: SplitDropZoneInfo): boolean {
+        const isInTree = (thing: BaseTabComponent|SplitContainer) => thing === this.root || !!this.getParentOf(thing)
+        if (zone.type === 'relative') {
+            return !zone.relativeTo || isInTree(zone.relativeTo)
+        }
+        return isInTree(zone.container) && zone.position < zone.container.children.length
     }
 
     clearActivity (): void {
