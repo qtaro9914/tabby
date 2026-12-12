@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { ipcMain } from 'electron'
 import { Application } from './app'
 import { UTF8Splitter } from './utfSplitter'
+import { isBundledConPTY, translateBundledConPTYInput } from './conptyInput'
 import { Observable, Subject, Subscription, debounceTime } from 'rxjs'
 
 // Electron IPC serializes a Buffer's whole backing ArrayBuffer, not just its
@@ -135,10 +136,14 @@ export class PTY {
     private pty: nodePTY.IPty
     private outputQueue: PTYDataQueue
     private closedSubject = new Subject<void>()
+    // Decided from this PTY's own spawn options, so a renderer that falls back to the built-in
+    // ConPTY or reattaches to this PTY later can't get it wrong.
+    private bundledConPTY: boolean
     exited = false
 
     constructor (private id: string, private app: Application, ...args: any[]) {
         this.pty = (nodePTY as any).spawn(...args)
+        this.bundledConPTY = isBundledConPTY(process.platform, args[2])
         const legacyPTY = this.pty as any
         legacyPTY.on('close', (...eventArgs) => {
             setImmediate(() => this.emit('close', ...eventArgs))
@@ -176,7 +181,7 @@ export class PTY {
 
     write (buffer: Buffer): void {
         if ((this.pty as any)._writable) {
-            this.pty.write(buffer as any)
+            this.pty.write((this.bundledConPTY ? translateBundledConPTYInput(buffer) : buffer) as any)
         }
     }
 
